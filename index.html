@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="sr">
+<head>
+  <meta charset="UTF-8" />
+  <title>Status izmerenih komada - Demo</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      font-family: Arial, sans-serif;
+      background: linear-gradient(to bottom right, #e6f0ff, #ffffff);
+      box-sizing: border-box;
+    }
+
+    #top-bar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      background: #e6f0ff;
+      text-align: center;
+      z-index: 5;
+      font-size: 20px;
+      font-weight: bold;
+      line-height: 1;
+      padding: 2px 0;
+      height: 24px;
+      overflow: hidden;
+      user-select: none;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #layout {
+      position: absolute;
+      top: 24px;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      margin: auto;
+      width: 100vw;
+      height: calc(100vh - 24px);
+      background: radial-gradient(circle, #d9eafa 0%, #b0cde8 100%);
+      border-radius: 10px;
+      box-shadow: 0 0 20px rgba(0,0,0,0.2);
+    }
+
+    .machine-main, .side-box {
+      border-radius: 6px;
+      color: black;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      font-weight: bold;
+      text-shadow: 1px 1px 2px #fff;
+      background-color: white;
+      box-shadow: inset 0 0 6px rgba(0,0,0,0.25), 0 2px 4px rgba(0,0,0,0.1);
+      position: absolute;
+      border: 2px solid #334;
+      user-select: none;
+    }
+
+    @keyframes blinkRed {
+      0%   { background-color: #FF9999; }
+      50%  { background-color: rgb(255,130,130); }
+      100% { background-color: #FF9999; }
+    }
+    .blink {
+      animation: blinkRed 1s infinite;
+    }
+
+    #reset-button {
+      position: absolute;
+      bottom: 20px;
+      right: 20px;
+      z-index: 20;
+    }
+
+    #fullscreen-button {
+      position: absolute;
+      bottom: 70px;
+      right: 20px;
+      z-index: 20;
+    }
+
+    #legend {
+      position: absolute;
+      bottom: 20px;
+      left: 20px;
+      background: rgba(255,255,255,0.9);
+      padding: 10px;
+      border-radius: 8px;
+      font-size: 16px;
+      box-shadow: 2px 2px 6px rgba(0,0,0,0.2);
+      user-select: none;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      margin: 4px 0;
+    }
+
+    .legend-color {
+      width: 20px;
+      height: 20px;
+      margin-right: 8px;
+      border: 1px solid #000;
+    }
+
+    button {
+      margin: 10px;
+      padding: 10px 20px;
+      font-size: 18px;
+      cursor: pointer;
+      background-color: #0066cc;
+      color: white;
+      border: none;
+      border-radius: 5px;
+      box-shadow: 2px 2px 5px rgba(0,0,0,0.2);
+      user-select: none;
+    }
+    button:hover {
+      background-color: #004999;
+    }
+  </style>
+</head>
+
+<body>
+  <div id="top-bar">
+    Status komada na merenju
+  </div>
+
+  <div id="layout">
+    <div id="reset-button">
+      <button onclick="resetAllAndScreenshot()" id="resetBtn">Resetuj i sačuvaj</button>
+    </div>
+    <div id="fullscreen-button">
+      <button onclick="openFullscreen()" id="fullscreenBtn">Full Screen</button>
+    </div>
+
+    <div id="legend">
+      <div class="legend-item"><div class="legend-color" style="background:white"></div> Nije doneto</div>
+      <div class="legend-item"><div class="legend-color" style="background:yellow"></div> Na merenju</div>
+      <div class="legend-item"><div class="legend-color" style="background:green"></div> OK</div>
+      <div class="legend-item"><div class="legend-color" style="background:#FF9999"></div> NOK (dim)</div>
+    </div>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script>
+    // Funkcija za čitanje query parametra
+    function getQueryParam(name) {
+      const params = new URLSearchParams(window.location.search);
+      return params.get(name);
+    }
+
+    const isReadOnly = getQueryParam('mode') === 'readonly';
+
+    const statusColors = ["yellow", "green", "#FF9999", "white"];
+    const layout = document.getElementById("layout");
+
+    const rows = 8;
+    const cols = 8;
+
+    const scale = Math.min(
+      window.innerWidth / (cols * 140),
+      (window.innerHeight - 24) / (rows * 140)
+    );
+
+    const big = 90 * scale;
+    const fontBig = big * 0.27;
+
+    const smallHeight = big * 0.55;
+    const smallWidth  = big * 1.25;
+    const fontSmall = smallHeight * 0.4;
+
+    function rgbToHex(color) {
+      const ctx = document.createElement("canvas").getContext("2d");
+      ctx.fillStyle = color;
+      return ctx.fillStyle.toUpperCase();
+    }
+
+    function updateBlink(el) {
+      const bgColor = window.getComputedStyle(el).backgroundColor;
+      if (bgColor === "rgb(255, 153, 153)") { // #FF9999 u rgb
+        el.classList.add("blink");
+      } else {
+        el.classList.remove("blink");
+      }
+    }
+
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+
+        const xSpacing = window.innerWidth / (cols + 1);
+        const ySpacing = (window.innerHeight - 24) / (rows + 1);
+
+        const x = xSpacing * (c + 1);
+        const y = ySpacing * (r + 1);
+
+        const main = document.createElement("div");
+        main.className = "machine-main";
+        main.style.width = big + "px";
+        main.style.height = big + "px";
+        main.style.left = (x - big/2) + "px";
+        main.style.top = (y - big/2) + "px";
+        main.style.fontSize = fontBig + "px";
+        main.style.backgroundColor = "white";
+        main.textContent = "--";
+
+        if (!isReadOnly) {
+          main.addEventListener("click", () => {
+            const curr = window.getComputedStyle(main).backgroundColor;
+            let nextIndex = (statusColors.findIndex(c => rgbToHex(c) === rgbToHex(curr)) + 1) % statusColors.length;
+            main.style.backgroundColor = statusColors[nextIndex];
+            updateBlink(main);
+          });
+
+          main.addEventListener("contextmenu", e => {
+            e.preventDefault();
+            const txt = prompt("Unesi oznaku mašine:");
+            if (txt) main.textContent = txt;
+          });
+        } else {
+          // read-only mod: onemogući kursor pokazivača i dodaj tooltip
+          main.style.cursor = "default";
+          main.title = "Read-only prikaz";
+        }
+
+        const topBox = document.createElement("div");
+        topBox.className = "side-box";
+        topBox.style.width = smallWidth + "px";
+        topBox.style.height = smallHeight + "px";
+        topBox.style.left = (x + big/2 + 5) + "px";
+        topBox.style.top = (y - smallHeight) + "px";
+        topBox.style.fontSize = fontSmall + "px";
+        topBox.style.backgroundColor = "white";
+        topBox.textContent = "hrapavost";
+
+        if (!isReadOnly) {
+          topBox.addEventListener("click", () => {
+            const curr = window.getComputedStyle(topBox).backgroundColor;
+            let nextIndex = (statusColors.findIndex(c => rgbToHex(c) === rgbToHex(curr)) + 1) % statusColors.length;
+            topBox.style.backgroundColor = statusColors[nextIndex];
+            updateBlink(topBox);
+          });
+
+          topBox.addEventListener("contextmenu", e => {
+            e.preventDefault();
+            const txt = prompt("Unesi vrednost:");
+            if (txt) topBox.textContent = txt;
+          });
+        } else {
+          topBox.style.cursor = "default";
+          topBox.title = "Read-only prikaz";
+        }
+
+        const bottomBox = document.createElement("div");
+        bottomBox.className = "side-box";
+        bottomBox.style.width = smallWidth + "px";
+        bottomBox.style.height = smallHeight + "px";
+        bottomBox.style.left = (x + big/2 + 5) + "px";
+        bottomBox.style.top = (y + 5) + "px";
+        bottomBox.style.fontSize = fontSmall + "px";
+        bottomBox.style.backgroundColor = "white";
+        bottomBox.textContent = "dub/kont";
+
+        if (!isReadOnly) {
+          bottomBox.addEventListener("click", () => {
+            const curr = window.getComputedStyle(bottomBox).backgroundColor;
+            let nextIndex = (statusColors.findIndex(c => rgbToHex(c) === rgbToHex(curr)) + 1) % statusColors.length;
+            bottomBox.style.backgroundColor = statusColors[nextIndex];
+            updateBlink(bottomBox);
+          });
+
+          bottomBox.addEventListener("contextmenu", e => {
+            e.preventDefault();
+            const txt = prompt("Unesi vrednost:");
+            if (txt) bottomBox.textContent = txt;
+          });
+        } else {
+          bottomBox.style.cursor = "default";
+          bottomBox.title = "Read-only prikaz";
+        }
+
+        layout.appendChild(main);
+        layout.appendChild(topBox);
+        layout.appendChild(bottomBox);
+      }
+    }
+
+    function resetAll() {
+      document.querySelectorAll(".machine-main, .side-box").forEach(el => {
+        el.style.backgroundColor = "white";
+        el.classList.remove("blink");
+      });
+    }
+
+    function resetAllAndScreenshot() {
+      if (isReadOnly) {
+        alert("Resetovanje nije dozvoljeno u read-only režimu.");
+        return;
+      }
+      html2canvas(layout).then(canvas => {
+        const link = document.createElement('a');
+        link.download = 'layout_screenshot.png';
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+        resetAll();
+      });
+    }
+
+    function openFullscreen() {
+      const elem = document.documentElement;
+      if (elem.requestFullscreen) {
+        elem.requestFullscreen();
+      } else if (elem.webkitRequestFullscreen) {
+        elem.webkitRequestFullscreen();
+      } else if (elem.msRequestFullscreen) {
+        elem.msRequestFullscreen();
+      } else {
+        alert("Full screen nije podržan na ovom uređaju.");
+      }
+    }
+
+    // Sakrij dugmad reset i full screen u read-only modu jer nisu potrebni
+    if (isReadOnly) {
+      document.addEventListener('DOMContentLoaded', () => {
+        const resetBtn = document.getElementById('reset-button');
+        const fullscreenBtn = document.getElementById('fullscreen-button');
+        if (resetBtn) resetBtn.style.display = 'none';
+        if (fullscreenBtn) fullscreenBtn.style.display = 'none';
+      });
+    }
+
+  </script>
+</body>
+</html>
